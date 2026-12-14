@@ -44,7 +44,7 @@ Order in the arrays (the editor shows them in this order): `localization`, `core
 
 ## Worked example (the taxonomies pages)
 
-`apps/lowcode/src/pages/taxonomies/schemas/`:
+`apps/shell/config/page-overrides/mdm/taxonomies/`:
 
 | Folder (list.json) | Scripts | Queries |
 |---|---|---|

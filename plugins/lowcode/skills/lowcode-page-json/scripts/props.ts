@@ -1,5 +1,5 @@
-import { shapeOf } from '../../../../apps/lowcode/src/runtime/registry/blocks';
-import { shapeInfo, slotsOf } from '../../../../apps/lowcode/src/runtime/shape-info';
+import { shapeOf } from '@lowcode/runtime/registry/blocks';
+import { shapeInfo, slotsOf } from '@lowcode/runtime/shape-info';
 
 const type = process.argv[2];
 const shape = type ? shapeOf(type) : undefined;

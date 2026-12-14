@@ -1,0 +1,77 @@
+{
+  "extends": "../../../../../../meta4/apps/lowcode/tsconfig.app.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "ignoreDeprecations": "5.0",
+    "noEmit": true,
+    "rootDir": "../../../../../../meta4/",
+    "paths": {
+      "@meta4/assets": [
+        "../../../../../../meta4/shared/assets/src/index.ts"
+      ],
+      "@meta4/config": [
+        "../../../../../../meta4/shared/config/index.ts"
+      ],
+      "@meta4/contracts": [
+        "../../../../../../meta4/shared/contracts/src/index.ts"
+      ],
+      "@meta4/graphql-editor": [
+        "../../../../../../meta4/shared/graphql-editor/src/index.ts"
+      ],
+      "@meta4/mf-config": [
+        "../../../../../../meta4/tools/mf-config/src/index.ts"
+      ],
+      "@meta4/parameter-panel": [
+        "../../../../../../meta4/shared/parameter-panel/src/index.ts"
+      ],
+      "@meta4/parameter-panel/parameters": [
+        "../../../../../../meta4/shared/parameter-panel/src/parameters.ts"
+      ],
+      "@meta4/parameter-panel/layout": [
+        "../../../../../../meta4/shared/parameter-panel/src/layout.ts"
+      ],
+      "@meta4/sdk": [
+        "../../../../../../meta4/shared/sdk/src/index.ts"
+      ],
+      "@meta4/sdk/apollo": [
+        "../../../../../../meta4/shared/sdk/src/apollo/index.ts"
+      ],
+      "@meta4/sdk/applications": [
+        "../../../../../../meta4/shared/sdk/src/applications/index.ts"
+      ],
+      "@meta4/sdk/testing": [
+        "../../../../../../meta4/shared/sdk/src/testing/index.ts"
+      ],
+      "@meta4/styles": [
+        "../../../../../../meta4/shared/assets/src/index.scss"
+      ],
+      "@meta4/ui": [
+        "../../../../../../meta4/shared/ui/src/index.ts"
+      ],
+      "@meta4/utils": [
+        "../../../../../../meta4/shared/utils/src/index.ts"
+      ],
+      "@lowcode/*": [
+        "../../../../../../meta4/apps/lowcode/src/*"
+      ],
+      "page-json": [
+        "./page-json.d.ts"
+      ],
+      "*": [
+        "../../../../../../meta4/node_modules/@types/*",
+        "../../../../../../meta4/node_modules/*"
+      ]
+    },
+    "typeRoots": [
+      "../../../../../../meta4/node_modules/@types"
+    ],
+    "types": [
+      "node"
+    ]
+  },
+  "include": [
+    "./**/*.ts",
+    "./**/*.tsx"
+  ],
+  "exclude": []
+}

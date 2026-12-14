@@ -93,7 +93,7 @@ export function canRemoveRole(role) {
 
 Hiding the Save button is not enough on a create or edit page: a user without the edit permission can open `/create` or `/:id/edit` by URL and sees an empty form that cannot be saved. Every create or edit page gets a "no access" state. List and preview pages do not need one, they gate their action buttons only (the section above).
 
-How to build it (reference: `apps/lowcode/src/pages/banks/schemas/form.json`, `legal-entities/schemas/form.json`):
+How to build it (reference: `apps/shell/config/page-overrides/mdm/banks/form.json`, `mdm/legal-entities/form.json`):
 - Keep the breadcrumbs and the title row as they are. The Save button already has `visible: {{ permissions.canEdit() }}`.
 - Set `visible: {{ permissions.canEdit() }}` on every top-level card or section of the form (not on the title row).
 - Add one `StackNoAccess` right before the first card with `visible: {{ !permissions.canEdit() }}`: a centred column Stack (`gap: '24px'`, `horizontalAlign` and `verticalAlign` `center`, `customCss: 'min-height: max(320px, calc(100vh - 260px));'`) holding the empty-state `Image` (`assets/images/island-with-pc-x2.webp`, same settings as the empty state in `references/blocks/table.md`) and a text Stack with a title (`heading5-m`, `#252B37`: "Недостатньо прав") and a hint (`body4-r`, `#858C99`: "У вас немає доступу до створення та редагування …", naming what the page edits). On a localised page the two texts are keys (`noAccessTitle`, `noAccessHint`) in both locale files.

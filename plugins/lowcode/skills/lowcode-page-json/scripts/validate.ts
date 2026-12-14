@@ -1,9 +1,10 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
 
-import { analyzeCode, compileFailure } from '../../../../apps/lowcode/src/engine/core/eval/compile';
-import { analyzeScriptFile } from '../../../../apps/lowcode/src/engine/core/script-file';
-import { blocks, shapeOf } from '../../../../apps/lowcode/src/runtime/registry/blocks';
-import { shapeInfo, slotsOf } from '../../../../apps/lowcode/src/runtime/shape-info';
+import { analyzeCode, compileFailure } from '@lowcode/engine/eval/compile';
+import { analyzeScript } from '@lowcode/engine/scripts/analysis';
+import { blocks, shapeOf } from '@lowcode/runtime/registry/blocks';
+import { shapeInfo, slotsOf } from '@lowcode/runtime/shape-info';
 
 type PageNode = { props: Record<string, unknown>; type: string };
 
@@ -111,8 +112,87 @@ const checkTabs = (n: PageNode, where: string) => {
   });
 };
 
+const repoRoot = process.env.META4_ROOT ?? process.cwd();
+
+const sourceFiles = (dir: string): string[] =>
+  readdirSync(dir).flatMap((entry) => {
+    const full = path.join(dir, entry);
+
+    if (statSync(full).isDirectory()) return entry === 'node_modules' ? [] : sourceFiles(full);
+
+    return /Contract\.ts$|\.contract\.ts$/.test(entry) ? [full] : [];
+  });
+
+// The declaration of a remote block lives in its app, as defineBlock({ id, value, ... }) next to remote.descriptor.ts.
+const remoteContract = (remote: string, id: string): { found: boolean; hasValue: boolean } => {
+  const dir = path.join(repoRoot, 'apps', remote);
+
+  try {
+    for (const file of sourceFiles(dir)) {
+      const text = readFileSync(file, 'utf8');
+
+      if (new RegExp(`\\bid:\\s*['"]${id}['"]`).test(text)) return { found: true, hasValue: /\bvalue:\s*['"]/.test(text) };
+    }
+  } catch {
+    return { found: false, hasValue: false };
+  }
+
+  return { found: false, hasValue: false };
+};
+
+// A remote_<app>__<block> or module_<id> block has no entry in the block registry: its inputs come from the app's descriptor or from the module JSON.
+const visitForeign = (n: PageNode, where: string) => {
+  const remote = /^remote_(.+?)__(.+)$/.exec(n.type);
+
+  if (remote) {
+    const contract = remoteContract(remote[1], remote[2]);
+
+    if (contract.found && contract.hasValue && !String(n.props.recordId ?? '').trim()) {
+      problems.push(`${where}: a remote block with a value renders nothing without recordId`);
+    }
+  }
+
+  referenced.add(String(n.props.name));
+
+  for (const [key, value] of Object.entries(n.props)) {
+    if (typeof value === 'string') checkBinding(value, `${where}.${key}`);
+
+    visitEmbedded(value, `${where}.${key}`);
+  }
+};
+
+// A device holds only fields the declaration marks `adaptive: true`, and only for tablet and mobile (desktop is the base props); tablet values fall through to mobile.
+const checkAdaptive = (n: PageNode, shape: Record<string, { adaptive?: boolean }>, where: string) => {
+  const adaptive = n.props.adaptive;
+
+  if (adaptive === undefined) return;
+
+  if (!adaptive || typeof adaptive !== 'object' || Array.isArray(adaptive)) {
+    problems.push(`${where}: adaptive must be an object like { "tablet": {...}, "mobile": {...} }`);
+
+    return;
+  }
+
+  const allowed = Object.entries(shape)
+    .filter(([key, field]) => key !== 'adaptive' && field?.adaptive)
+    .map(([key]) => key);
+
+  for (const [device, values] of Object.entries(adaptive as Record<string, unknown>)) {
+    if (device !== 'tablet' && device !== 'mobile') {
+      problems.push(`${where}: adaptive.${device} is not a device, use "tablet" or "mobile"`);
+      continue;
+    }
+
+    for (const key of Object.keys((values ?? {}) as Record<string, unknown>)) {
+      if (!allowed.includes(key)) problems.push(`${where}: adaptive.${device}.${key} is not adaptive on ${n.type} (adaptive: ${allowed.join(', ')})`);
+    }
+  }
+};
+
 const visit = (n: PageNode, path: string) => {
   nodes += 1;
+
+  if (/^(remote_.+?__|module_)/.test(n.type)) return visitForeign(n, `${path}/${n.type}(${n.props.name})`);
 
   const shape = shapeOf(n.type);
 
@@ -128,6 +208,8 @@ const visit = (n: PageNode, path: string) => {
   if (referenced.has(String(n.props.name))) problems.push(`${where}: duplicate name "${n.props.name}"`);
 
   referenced.add(String(n.props.name));
+
+  checkAdaptive(n, shape as unknown as Record<string, { adaptive?: boolean }>, where);
 
   if (n.type === 'Modal') checkModal(n, where);
 
@@ -185,7 +267,7 @@ const isFileMode = (code: string) => FILE_MODE.test(code);
 
 for (const s of root.scripts ?? []) {
   if (isFileMode(s.code)) {
-    const analysis = analyzeScriptFile(s.code);
+    const analysis = analyzeScript(s.code);
 
     if ('message' in analysis) problems.push(`script ${s.name}: ${JSON.stringify(analysis)}`);
 
@@ -237,14 +319,43 @@ const SCOPE_NAMES = new Set(['app', 'computed', 'currentIndex', 'currentItem', '
 const blockCall =
   /\b([A-Z]\w*)\.(?:value|values|setValue|setValues|reset|valid|dirty|page|pageSize|setPage|open|setOpen|selectedValue|setSelectedValue|selectedRow)\b/g;
 
-// `strict` is off for event handlers: their payload (`id`, `value`, ...) is a free name the page does not declare.
-const checkReferences = (code: string, where: string, mode: 'expression' | 'statement', strict = true) => {
+const exportsOf = new Map<string, Set<string>>();
+
+for (const s of root.scripts ?? []) {
+  if (!isFileMode(s.code)) continue;
+
+  const analysis = analyzeScript(s.code);
+
+  if ('exported' in analysis) exportsOf.set(s.name, new Set(analysis.exported));
+}
+
+const scriptMember = /(?<![.\w])([A-Za-z_]\w*)\.([A-Za-z_]\w*)/g;
+// A name the code declares itself (a local, a parameter, a destructured field) hides the script of the same name.
+const declaresLocally = (code: string, name: string) =>
+  new RegExp(`(?:\\b(?:const|let|var|function)\\s+|[(,{]\\s*)${name}\\s*(?:[,)=}:]|=>)|\\b${name}\\s*=>|\\{[^{}]*\\b${name}\\b[^{}]*\\}\\s*=[^=]`).test(code);
+
+// Query calls (`getX.run()`), block methods (`Table1.setPage(1)`) and what a script exports (`table.rows`) must point at something on the page.
+const checkCalls = (code: string, where: string) => {
   const flag = (pattern: RegExp, kind: string, accept: (name: string) => boolean) => {
     for (const match of code.matchAll(pattern)) {
       if (accept(match[1]) && !defined.has(match[1])) problems.push(`${where}: ${kind} "${match[1]}" is not defined on this page`);
     }
   };
 
+  flag(queryCall, 'query', (name) => /^(get|create|update|delete|save|remove|fetch|load)[A-Z]/.test(name));
+  flag(blockCall, 'block', (name) => blockPrefix.test(name));
+
+  const withoutStrings = code.replace(/(['"`])(?:\\.|(?!\1)[^\\])*\1/g, (text) => ' '.repeat(text.length));
+
+  for (const match of withoutStrings.matchAll(scriptMember)) {
+    const exported = exportsOf.get(match[1]);
+
+    if (exported && !exported.has(match[2]) && !declaresLocally(code, match[1])) problems.push(`${where}: script "${match[1]}" does not export "${match[2]}"`);
+  }
+};
+
+// `strict` is off for event handlers: their payload (`id`, `value`, ...) is a free name the page does not declare.
+const checkReferences = (code: string, where: string, mode: 'expression' | 'statement', strict = true) => {
   if (strict) {
     const analyzed = analyzeCode(code, mode, mode === 'statement' ? { async: false } : {});
 
@@ -255,8 +366,7 @@ const checkReferences = (code: string, where: string, mode: 'expression' | 'stat
     }
   }
 
-  flag(queryCall, 'query', (name) => /^(get|create|update|delete|save|remove|fetch|load)[A-Z]/.test(name));
-  flag(blockCall, 'block', (name) => blockPrefix.test(name));
+  checkCalls(code, where);
 };
 
 const scan = (value: unknown, where: string, key = '') => {
@@ -278,7 +388,7 @@ for (const s of root.scripts ?? []) {
     continue;
   }
 
-  const analysis = analyzeScriptFile(s.code);
+  const analysis = analyzeScript(s.code);
 
   if ('refs' in analysis) {
     for (const name of analysis.refs) {
@@ -293,6 +403,8 @@ for (const s of root.scripts ?? []) {
 
     for (const shadow of analysis.shadows) problems.push(`script ${s.name}: assignment to "${shadow.name}" lands on a local that hides a script variable`);
   }
+
+  checkCalls(s.code, `script ${s.name}`);
 }
 
 if (typeof root.init === 'string' && root.init.trim()) checkReferences(root.init, 'init', 'statement');

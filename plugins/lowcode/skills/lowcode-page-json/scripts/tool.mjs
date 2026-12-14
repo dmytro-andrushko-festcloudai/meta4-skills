@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { createReadStream, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
@@ -7,21 +7,58 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const root = path.resolve(here, '../../../..');
+
+const findRoot = () => {
+  const fromGit = spawnSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' });
+  const candidates = [process.env.META4_ROOT, fromGit.status === 0 ? fromGit.stdout.trim() : undefined, process.cwd()];
+  const found = candidates.find((dir) => dir && existsSync(path.join(dir, 'apps/lowcode/tsconfig.app.json')));
+
+  if (!found) throw new Error('run this from inside the meta4 repository, or set META4_ROOT to its path');
+
+  return path.resolve(found);
+};
+
+const root = findRoot();
 const require = createRequire(path.join(root, 'package.json'));
-const esbuild = require('esbuild');
+
+// The repository does not have to depend on esbuild: fall back to a copy installed once into a per-user cache.
+const loadEsbuild = () => {
+  try {
+    return require('esbuild');
+  } catch {
+    const cache = path.join(homedir(), '.cache/meta4-lowcode-skill');
+
+    if (!existsSync(path.join(cache, 'node_modules/esbuild'))) {
+      mkdirSync(cache, { recursive: true });
+      console.error(`esbuild is not in ${path.join(root, 'node_modules')}, installing it into ${cache}`);
+
+      const installed = spawnSync('npm', ['install', '--prefix', cache, '--no-save', '--no-audit', '--no-fund', 'esbuild'], { stdio: 'inherit' });
+
+      if (installed.status !== 0) throw new Error('could not install esbuild; run `npm install --no-save esbuild` in the repository');
+    }
+
+    return createRequire(path.join(cache, 'package.json'))('esbuild');
+  }
+};
+
+const esbuild = loadEsbuild();
 const tsconfig = path.join(root, 'apps/lowcode/tsconfig.app.json');
+const lowcodeSrc = path.join(root, 'apps/lowcode/src');
+const resolution = { absWorkingDir: root, alias: { '@lowcode': lowcodeSrc }, nodePaths: [path.join(root, 'node_modules')] };
 const loaders = { '.svg': 'dataurl', '.png': 'dataurl', '.txt': 'text', '.webp': 'dataurl' };
 const work = path.join(tmpdir(), 'lowcode-page-json');
+const overridesDir = path.join(root, 'apps/shell/config/page-overrides');
 const usage = `usage:
   node tool.mjs build <page.ts> <out.json>
   node tool.mjs validate <page.json>
-  node tool.mjs app <name> <viewsDir> [--out apps/lowcode/src/pages]
-    build + validate every <viewsDir>/<view>/page.ts into <out>/<name>/schemas/<view>.json,
-    create the schemas index and view wrapper if missing, print the routes to register
+  node tool.mjs app <name> <viewsDir> [--out <dir in page-overrides>] [--prefix <route prefix>]
+    build + validate every <viewsDir>/<view>/page.ts into apps/shell/config/page-overrides/<out>/<view>.json
+    and print the overrides.json entries to add
   node tool.mjs props <BlockType>
-  node tool.mjs render <route | page.json> <out.png> [--width 1232] [--height 1000] [--token <jwt>]
-    a .json argument renders that page directly, no route registration needed`;
+  node tool.mjs render <page.json | override route> <out.png> [--path <url>] [--width 1232] [--height 1000]
+      [--graphql <url>] [--token <jwt>]
+    a .json argument renders that page at --path (default /); a route such as app-manager/x/artifacts/42
+    renders the page that page-overrides/overrides.json maps to it, with its route params`;
 
 const bundleNode = async (options) => {
   mkdirSync(work, { recursive: true });
@@ -29,6 +66,7 @@ const bundleNode = async (options) => {
   const outfile = path.join(work, `${path.basename(options.name)}.cjs`);
 
   await esbuild.build({
+    ...resolution,
     ...options.build,
     bundle: true,
     format: 'cjs',
@@ -41,6 +79,8 @@ const bundleNode = async (options) => {
 
   return outfile;
 };
+
+process.env.META4_ROOT = root;
 
 const run = (file, args) => {
   const result = spawnSync(process.execPath, [file, ...args], { stdio: 'inherit' });
@@ -79,8 +119,7 @@ const validatePage = async (file) => {
 const pascal = (name) => name.replace(/(^|[-_])(\w)/g, (_, __, c) => c.toUpperCase());
 const camel = (name) => pascal(name).replace(/^\w/, (c) => c.toLowerCase());
 
-const routesOf = (name, view) => {
-  const base = `/${name}`;
+const routesOf = (base, view) => {
   const known = {
     list: [base],
     form: [`${base}/create`, `${base}/:id/edit`],
@@ -90,6 +129,25 @@ const routesOf = (name, view) => {
   };
 
   return known[view] ?? [`${base}/${view}`];
+};
+
+const overrideOf = (route) => {
+  const url = `/${route.replace(/^\/+|\/+$/g, '')}`;
+  const file = path.join(overridesDir, 'overrides.json');
+  const routes = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+  const parts = url.split('/').slice(1);
+  const matches = (pattern) => {
+    const segments = pattern.split('/');
+
+    return segments.length === parts.length && segments.every((s, i) => s.startsWith(':') || s === parts[i]);
+  };
+  const ranked = Object.keys(routes)
+    .filter(matches)
+    .sort((a, b) => (a.match(/:/g) ?? []).length - (b.match(/:/g) ?? []).length);
+
+  if (ranked.length === 0) throw new Error(`no route of ${path.relative(root, file)} matches ${url}`);
+
+  return { file: path.join(overridesDir, routes[ranked[0]]), pattern: `/${ranked[0]}`, url };
 };
 
 const commands = {
@@ -108,20 +166,20 @@ const commands = {
   async app([name, viewsDir, ...rest]) {
     if (!name || !viewsDir) throw new Error(usage);
 
-    const outFlag = rest.indexOf('--out');
-    const pagesDir = path.resolve(root, outFlag === -1 ? 'apps/lowcode/src/pages' : rest[outFlag + 1]);
-    const appDir = path.join(pagesDir, name);
-    const schemasDir = path.join(appDir, 'schemas');
+    const flag = (key, fallback) => (rest.includes(`--${key}`) ? rest[rest.indexOf(`--${key}`) + 1] : fallback);
+    const dir = flag('out', name);
+    const prefix = flag('prefix', '');
+    const outDir = path.join(overridesDir, dir);
     const views = readdirSync(viewsDir).filter((v) => existsSync(path.join(viewsDir, v, 'page.ts')));
 
     if (views.length === 0) throw new Error(`no <view>/page.ts found in ${viewsDir}`);
 
-    mkdirSync(schemasDir, { recursive: true });
+    mkdirSync(outDir, { recursive: true });
 
     const failed = [];
 
     for (const view of views) {
-      const out = path.join(schemasDir, `${view}.json`);
+      const out = path.join(outDir, `${view}.json`);
 
       if ((await buildPage(path.join(viewsDir, view, 'page.ts'), out)) !== 0 || (await validatePage(out)) !== 0) {
         failed.push(view);
@@ -130,34 +188,12 @@ const commands = {
 
     if (failed.length > 0) throw new Error(`fix and re-run, invalid views: ${failed.join(', ')}`);
 
-    const Name = pascal(name);
-    const schemas = `${camel(name)}Schemas`;
-    const indexFile = path.join(schemasDir, 'index.ts');
-    const wrapperFile = path.join(appDir, `${Name}.tsx`);
+    const base = [prefix, name].filter(Boolean).join('/');
+    const entries = views.flatMap((v) => routesOf(base, v).map((r) => `  ${JSON.stringify(r)}: ${JSON.stringify(`${dir}/${v}.json`)},`));
 
-    if (!existsSync(indexFile)) {
-      const imports = views.map((v) => `import ${camel(v)}Schema from './${v}.json';`).join('\n');
-      const entries = views.map((v) => `  ${camel(v)}: ${camel(v)}Schema as unknown as Data,`).join('\n');
-
-      writeFileSync(
-        indexFile,
-        `import { type Data } from '@puckeditor/core';\n\n${imports}\n\nexport const ${schemas} = {\n${entries}\n};\n\nexport type ${Name}View = keyof typeof ${schemas};\n`
-      );
-    }
-
-    if (!existsSync(wrapperFile)) {
-      writeFileSync(
-        wrapperFile,
-        `import { useParams } from 'react-router';\n\nimport { JsonView } from '../json-view/JsonView';\nimport { ${schemas}, type ${Name}View } from './schemas';\n\ntype ${Name}Props = {\n  view: ${Name}View;\n};\n\nexport const ${Name} = ({ view }: ${Name}Props) => {\n  const { id } = useParams();\n\n  return <JsonView data={${schemas}[view]} viewKey={\`${name}:\${view}:\${id ?? ''}\`} />;\n};\n`
-      );
-    }
-
-    const routes = views.flatMap((v) => routesOf(name, v).map((r) => `    { path: '${r}', element: <${Name} view='${camel(v)}' /> },`));
-
-    console.log(`\nbuilt ${views.length} views into ${path.relative(root, schemasDir)}`);
-    console.log(`add to apps/lowcode/src/app/router.tsx:\n`);
-    console.log(`const ${Name} = lazy(() => import('../pages/${name}/${Name}').then((m) => ({ default: m.${Name} })));\n`);
-    console.log(routes.join('\n'));
+    console.log(`\nbuilt ${views.length} views into ${path.relative(root, outDir)}`);
+    console.log(`add to ${path.relative(root, path.join(overridesDir, 'overrides.json'))} (the shell dev server rereads it on reload):\n`);
+    console.log(entries.join('\n'));
   },
 
   async props([type]) {
@@ -177,20 +213,20 @@ const commands = {
       return index === -1 ? fallback : rest[index + 1];
     };
     const dist = path.join(work, 'harness');
-    const jsonMode = route.endsWith('.json');
-    const emptyPage = path.join(work, 'empty-page.json');
+    const target = route.endsWith('.json') ? { file: path.resolve(route), pattern: '*', url: flag('path', '/') } : overrideOf(route);
 
     rmSync(dist, { force: true, recursive: true });
     mkdirSync(dist, { recursive: true });
-    writeFileSync(emptyPage, '{}');
 
     await esbuild.build({
+      ...resolution,
       banner: { js: "globalThis.process=globalThis.process||{env:{NODE_ENV:'development'}};" },
       bundle: true,
       define: {
         'process.env.NODE_ENV': '"development"',
-        __JSON_MODE__: String(jsonMode),
-        __ROUTE__: JSON.stringify(jsonMode ? '/' : route),
+        __GRAPHQL_URL__: JSON.stringify(flag('graphql', 'https://fest-hasura.qa.srv.festcloud.ai/v1/graphql')),
+        __PATH__: JSON.stringify(target.url),
+        __ROUTE__: JSON.stringify(target.pattern),
         __TOKEN__: JSON.stringify(flag('token', '')),
       },
       entryPoints: [path.join(here, 'harness/main.tsx')],
@@ -204,7 +240,7 @@ const commands = {
         {
           name: 'page-json',
           setup(build) {
-            build.onResolve({ filter: /^page-json$/ }, () => ({ path: jsonMode ? path.resolve(route) : emptyPage }));
+            build.onResolve({ filter: /^page-json$/ }, () => ({ path: target.file }));
           },
         },
       ],
@@ -250,7 +286,8 @@ const commands = {
     const executablePath = shells
       .map((d) => path.join(cache, d, 'chrome-headless-shell-mac-arm64/chrome-headless-shell'))
       .find(existsSync);
-    const browser = await chromium.launch(executablePath ? { executablePath } : {});
+    const launch = executablePath ? { executablePath } : { channel: 'chrome' };
+    const browser = await chromium.launch(launch);
     const page = await browser.newPage({
       viewport: { height: Number(flag('height', 1000)), width: Number(flag('width', 1232)) },
     });

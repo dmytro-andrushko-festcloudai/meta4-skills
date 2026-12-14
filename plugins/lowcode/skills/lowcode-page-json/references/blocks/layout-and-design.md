@@ -49,7 +49,7 @@ put the action on the card Stack's `onClick` (`details.open(currentItem);`) and 
 
 ## Responsive widths
 
-the design's fixed columns (for example 304px, 240px, 300px) are `widthMode: 'fixed'` Stacks. Check the render at the design's content width, not the frame width: the frame includes the 200px sidebar and page margins.
+Tablet and phone layouts are `adaptive` values on the block (`references/responsive.md`). The design's fixed columns (for example 304px, 240px, 300px) are `widthMode: 'fixed'` Stacks. Check the render at the design's content width, not the frame width: the frame includes the 200px sidebar and page margins.
 
 ## Disable the breadcrumbs forward arrow
 
@@ -70,7 +70,7 @@ The design's header icons (search, add, expand tree) are `#858C99`, which is the
 
 ## Custom icons
 
-that are not Phosphor names live in `shared/ui-v2/src/lib/icon/custom-icons.ts`: `Duplicate` (the "duplicate/copy row" icon in the designs), `Copy`, `FCFunnelActive`, `FCSortAscendingActive`, `Diia`, `ExpandTree` and `CollapseTree` (the tree panel expand toggle, see `references/blocks/tree.md`). Use `Duplicate` for a duplicate action, not Phosphor `Copy`.
+that are not Phosphor names live in `shared/ui/src/lib/icon/custom-icons.ts`: `Duplicate` (the "duplicate/copy row" icon in the designs), `Copy`, `FCFunnelActive`, `FCSortAscendingActive`, `Diia`, `ExpandTree` and `CollapseTree` (the tree panel expand toggle, see `references/blocks/tree.md`). Use `Duplicate` for a duplicate action, not Phosphor `Copy`.
 
 ## Rendering a route with an id
 

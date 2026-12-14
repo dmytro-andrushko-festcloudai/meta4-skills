@@ -1,6 +1,6 @@
 # Js files: `export`, `state` and the page `init`
 
-Every js file of a page is a module. What it exports is its API (`table.getData()`, `filter.selectedFilters`), what it holds in `state(...)` is what the page sees change. Do not write the old form (`return { loading: false, async getData() { this.loading = true; ... } }`): `this` is not available, a field assigned that way does not re-render, and `tool.mjs validate` reports it. The reference implementations are the pages under `examples/` and `apps/lowcode/src/pages/vacancies/schemas/vacancy-list.json`.
+Every js file of a page is a module. What it exports is its API (`table.getData()`, `filter.selectedFilters`), what it holds in `state(...)` is what the page sees change. Do not write the old form (`return { loading: false, async getData() { this.loading = true; ... } }`): `this` is not available, a field assigned that way does not re-render, and `tool.mjs validate` reports it. The reference implementations are the pages under `examples/` and `apps/shell/config/page-overrides/people/vacancies/list.json`.
 
 ```js
 const PAGE_SIZE = 15;

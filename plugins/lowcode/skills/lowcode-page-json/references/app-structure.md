@@ -4,16 +4,15 @@ Contents: what an app is, layout on disk, view conventions, navigation between v
 
 ## What an app is
 
-In `apps/lowcode` an app is one folder in `src/pages/<name>/` that serves several routes from one component:
+An app is one folder of page JSON, one file per view. Pages are served by the backend; locally they go into the shell's git-ignored `apps/shell/config/page-overrides/`:
 
 ```
-src/pages/<name>/
-  <Name>.tsx              wrapper: picks a schema by the `view` prop, renders JsonView
-  schemas/index.ts        { list, form, preview, ... } = imported JSON typed as Data
-  schemas/<view>.json     one page JSON per view
+apps/shell/config/page-overrides/
+  overrides.json          route inside an application -> page file
+  <dir>/<view>.json       one page JSON per view
 ```
 
-Routes are registered in `src/app/router.tsx`, one entry per URL, all pointing at the same wrapper with a different `view`. `useRoutes` ranks static segments above dynamic ones, so `/x/create` and `/x/:id` can sit in any order. `viewKey` is `<name>:<view>:<id>` so switching record or view remounts the page and drops stale state.
+`overrides.json` maps a route inside an application (`/app/:application/:uiApplication/...`) to a file, and one file can serve several routes (`"x/create"` and `"x/:id/edit"` both to `form.json`). `:name` segments are route params, read in scripts as `app.URL.params.name`. A route the application already has gets its content replaced, any other is added, and the routes apply to every application. The shell dev server rereads the folder on every reload; a broken file is named in the dev server output and the browser console (`docs/LOCAL_SETUP.md`, "Page overrides").
 
 ## Plan the views before building any
 
@@ -24,7 +23,7 @@ Routes are registered in `src/app/router.tsx`, one entry per URL, all pointing a
 | `preview` | `/<name>/:id` | read-only cards of label/value rows |
 | other | `/<name>/<view>` or `/<name>/:id/<view>` | dictionary items, merge screens |
 
-Use one `form` view for create and edit unless the two really differ. Two near-identical JSONs drift apart (legal-entities has both and they already differ).
+Use one `form` view for create and edit unless the two really differ. Two near-identical JSONs drift apart (older pages had both and they drifted).
 
 Decide up front which actions each view exposes and where each one navigates, then list the modals, since modals are per view, not shared.
 
@@ -32,7 +31,7 @@ Decide up front which actions each view exposes and where each one navigates, th
 
 Js file and query names, and how they are grouped into folders, are in `references/scripts-and-queries.md`.
 
-- **Same `constants`** in every view: `GRAPHQL_URL` (and the other endpoints). There is no `basePath`: navigation is relative to the current URL (`'create'`, `` `${id}/edit` ``, `'..'`, `'../..'`), so it works under the dev router and under the shell's workspace routes alike. Table and rules: `references/data-and-queries.md`, "Navigation".
+- **Same `constants`** in every view: `GRAPHQL_URL` (and the other endpoints). There is no `basePath`: navigation is relative to the current URL (`'create'`, `` `${id}/edit` ``, `'..'`, `'../..'`), so it works under any application and workspace. Table and rules: `references/data-and-queries.md`, "Navigation".
 - **Same block names across views** for the same role: `InputSearch`, `TableX`, `MenuSorting`, `FilterX`, `ModalX`. Scripts reach blocks by name, so semantic names are what make a script readable and copyable between views.
 - **`constants.id` and the page `init`.** `constants` exports `id` (`app.URL.params?.id || null`); the page `init` (`page({ init })`, not a js file) calls `<file>.load()`, an exported function that loads the record when there is an id. In editor mode (`app.mode === 'editor'`) there is no route param, so `id` falls back to a real id so the preview has data. See `references/script-files.md`.
 - **List data** lives in a `table` (`getData()` resets to page 1 then runs the query; `getVariables()` / `getWhere()` builds it), `sorting` (options + `getOrderBy()`), `filter` (applied vs draft selection). See `examples/nomenclatures-list`.
@@ -45,15 +44,15 @@ Js file and query names, and how they are grouped into folders, are in `referenc
 
 ## Build and wire
 
-Author each view as `work/<name>/<view>/page.ts` inside the skill folder (untracked) with its scripts in a `scripts/` folder, like the folders in `examples/`. One level deeper than `examples/`, so import the builder as `../../../scripts/builder`. Then:
+Author each view as `work/<name>/<view>/page.ts` inside the skill folder (untracked; when the skill is installed from the plugin cache, use any scratch folder and import the builder by its absolute path instead) with its scripts in a `scripts/` folder, like the folders in `examples/`. One level deeper than `examples/`, so import the builder as `../../../scripts/builder`. Then:
 
 ```bash
-node $T app <name> .claude/skills/lowcode-page-json/work/<name>
+node $T app <name> <skill folder>/work/<name>
 ```
 
-For every view it builds, validates and writes `apps/lowcode/src/pages/<name>/schemas/<view>.json`, creates `schemas/index.ts` and `<Name>.tsx` when they do not exist (existing files are never overwritten), and prints the `lazy` import and route entries to paste into `router.tsx`. It stops without writing the wrapper if any view fails validation. Add `--out <dir>` to write somewhere else.
+For every view it builds, validates and writes `apps/shell/config/page-overrides/<dir>/<view>.json` (`<dir>` is `--out`, default `<name>`), then prints the `overrides.json` entries for the known views (`list`, `form`, `create`, `edit`, `preview`; any other view gets `<name>/<view>`). `--prefix app-manager/:appname` puts the routes under another route. It fails if any view does not validate.
 
-Register the routes by hand, then typecheck and lint (see SKILL.md). Rendering a registered route needs no dev server: `node $T render /<name> shot.png`.
+Add the entries to `overrides.json` by hand. Rendering a route needs no dev server: `node $T render <name>/42 shot.png` renders the file `overrides.json` maps to it, with `id` = `42`.
 
 ## Per-view checklist
 
@@ -62,4 +61,4 @@ Register the routes by hand, then typecheck and lint (see SKILL.md). Rendering a
 3. `validate` passes, including the reference check for script, query and block names.
 4. `render` matches the design at the design's content width.
 5. Every Table, List and Repeater has an empty state, hidden when there are rows and shown instead of the table when there are none (`references/blocks/table.md`).
-6. Every route the views navigate to is in the router snippet, and every relative link resolves to one of them from each view's own URL (a view at `/<name>/:id/edit` goes back with `'../..'`, not `'..'`).
+6. Every route the views navigate to is in `overrides.json`, and every relative link resolves to one of them from each view's own URL (a view at `/<name>/:id/edit` goes back with `'../..'`, not `'..'`).

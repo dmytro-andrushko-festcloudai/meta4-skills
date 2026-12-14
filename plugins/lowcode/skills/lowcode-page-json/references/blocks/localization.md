@@ -1,6 +1,6 @@
 # Localization
 
-Translations with `app.libraries.i18n`, called through a short page-level `i18n` js file. Reference implementations: the taxonomies pages (`apps/lowcode/src/pages/taxonomies/schemas/list.json` and `merge.json`) and `app-info`.
+Translations with `app.libraries.i18n`, called through a short page-level `i18n` js file. Reference implementations: the taxonomies pages (`apps/shell/config/page-overrides/mdm/taxonomies/list.json` and `merge.json`).
 
 Older layouts are superseded; convert them when you touch such a page (see "Converting an older page"):
 - flat locale files registered by an entry js file's `init(...)` call, every call spelled `app.libraries.i18n.t(...)` (the dictionaries and uom pages before conversion);

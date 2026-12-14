@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
-import { shapeOf } from '../../../../apps/lowcode/src/runtime/registry/blocks';
-import { withDefaults } from '../../../../apps/lowcode/src/runtime/shape-info';
+import { shapeOf } from '@lowcode/runtime/registry/blocks';
+import { withDefaults } from '@lowcode/runtime/shape-info';
 
 export type Node = { props: Record<string, unknown>; type: string };
 export type Props = Record<string, unknown>;

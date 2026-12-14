@@ -5,7 +5,7 @@ Contents: how layout works, blocks worth knowing, mapping Figma values to tokens
 ## Read a block's real props first
 
 ```bash
-node .claude/skills/lowcode-page-json/scripts/tool.mjs props <Block>
+node $T props <Block>
 ```
 
 prints the props and defaults, the slot keys and the methods, straight from the declaration. Block folders are in `apps/lowcode/src/blocks/`: badge, breadcrumbs, button, checkbox, checkbox-group, date-picker, divider, drag-and-drop, drawer, dropzone, filter, icon, icon-picker, image, input, list, menu, modal, phone-input, popover, radio-group, repeater, select, stack, switch, switcher, table, tabs, tag, text, tree. Only the blocks below were read in detail when this skill was written; use `props` for the rest.
@@ -21,7 +21,7 @@ Stack is the only container: `direction` (`row` / `column`), `gap`, `wrap`, `bgC
 | Design element | Block | Notes |
 |---|---|---|
 | Frame / auto-layout | `Stack` | `children` is a slot array |
-| Any text | `Text` | `variant` is a ui-v2 typography variant, `color` takes a CSS value |
+| Any text | `Text` | `variant` is a `@meta4/ui` typography variant, `color` takes a CSS value |
 | Button | `Button` | `variant` contained/outlined/text, `size` sm 28px / md 32px / lg 36px, `startIcon` / `endIcon` are Phosphor names |
 | Icon | `Icon` | `icon` Phosphor name, `color` is a palette (`primary`, `secondary`, `error`), `size` md 20px / sm 16px |
 | Status pill | `Badge` | `color` is a palette, `dot`, `size` sm/md/lg |
@@ -40,15 +40,15 @@ Stack is the only container: `direction` (`row` / `column`), `gap`, `wrap`, `bgC
 
 Pagination props on `Table` and `List`: `enablePagination`, `serverSidePagination`, `pageSize`, `totalCount`, `onPageChange`, `onPageSizeChange`. **Repeater has no pagination**: use `List` for a paginated card list. To hide pagination when everything fits on one page, bind `enablePagination` to `total > <smallest page size>` (15); comparing against the selected `pageSize` hides the size picker after the user picks a larger size, and they cannot switch back.
 
-## Figma values to ui-v2 tokens
+## Figma values to `@meta4/ui` tokens
 
 Colours are CSS variables `var(--color-<palette>-<step>)`, for example `primary.light_hover` becomes `var(--color-primary-light_hover)`. The `v('primary-light_hover')` helper in `scripts/builder.ts` builds that string.
 
-Figma's variable names do not always equal ui-v2's semantic names (`text/lable` in Figma is `text.label` in code). Match by **hex**: find the hex in `shared/ui-v2/src/lib/theme/design-system/color/primitives.ts`, then the semantic key that points at it in `semantics.ts`. Verified pairs: `#161A22` text.title, `#3F4653` text.label, `#A3A8B2` text.placeholder / text.tertiary, `#555D6D` text.secondary, `#1570EF` primary.default, `#3393FA` primary.hover, `#E1F0FE` primary.light_focus, `#F0F8FF` primary.light_hover, `#E3E5E8` secondary.light_hover, `#D4D6DB` secondary.light_default, `#D92D20` error.default, `#F04438` error.hover, `#FEE4E2` error.light_hover, `#EBE9FE` purple.light_focus.
+Figma's variable names do not always equal the theme's semantic names (`text/lable` in Figma is `text.label` in code). Match by **hex**: find the hex in `shared/ui/src/lib/theme/design-system/color/primitives.ts`, then the semantic key that points at it in `semantics.ts`. Verified pairs: `#161A22` text.title, `#3F4653` text.label, `#A3A8B2` text.placeholder / text.tertiary, `#555D6D` text.secondary, `#1570EF` primary.default, `#3393FA` primary.hover, `#E1F0FE` primary.light_focus, `#F0F8FF` primary.light_hover, `#E3E5E8` secondary.light_hover, `#D4D6DB` secondary.light_default, `#D92D20` error.default, `#F04438` error.hover, `#FEE4E2` error.light_hover, `#EBE9FE` purple.light_focus.
 
-Typography: Figma `body/body 4 - SB` is variant `body4-sb`; `heading/H2 - M` (24px) is `heading2-m`; `heading/H4 - M` (18px) is `heading4-m`; `overline/overline 3 - SB` is `overline3-sb` (uppercase already). The full list is `TYPOGRAPHY` in `shared/ui-v2/src/lib/theme/components/mui-typography/mui-typography.ts`.
+Typography: Figma `body/body 4 - SB` is variant `body4-sb`; `heading/H2 - M` (24px) is `heading2-m`; `heading/H4 - M` (18px) is `heading4-m`; `overline/overline 3 - SB` is `overline3-sb` (uppercase already). The full list is `TYPOGRAPHY` in `shared/ui/src/lib/theme/components/mui-typography/mui-typography.ts`.
 
-Icons: Figma icon frames are Phosphor icons. Identify them by comparing the path with `node_modules/@phosphor-icons/react/dist/defs/<Name>.es.js` (scale 256 -> 20 by 12.8). Sort is `SortAscending`-style, edit is `PencilSimple`. Only names in `shared/ui-v2/src/lib/icon/icon-registry.ts` work.
+Icons: Figma icon frames are Phosphor icons. Identify them by comparing the path with `node_modules/@phosphor-icons/react/dist/defs/<Name>.es.js` (scale 256 -> 20 by 12.8). Sort is `SortAscending`-style, edit is `PencilSimple`. Only names in `shared/ui/src/lib/icon/icon-registry.ts` work.
 
 ## Rules by topic
 

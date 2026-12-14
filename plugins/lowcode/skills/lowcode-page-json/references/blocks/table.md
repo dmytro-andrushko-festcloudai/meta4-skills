@@ -42,7 +42,7 @@ Selected rows in a picker: `& tbody tr:has(.Mui-checked) > td { background-color
 
 ## Empty state ("Тут поки порожньо"): one rule for every Table, List and Repeater
 
-Always add it, on every list page and every `Table`, `List` or `Repeater` in a drawer, modal or tab, even when the design does not draw it. The three blocks follow the same rule and all read `data`; a `List` and a `Repeater` have no `columns`, their rows are the `children` template. Put the empty Stack right after the block in the same parent, give the empty Stack the empty condition as `visible` and the block its negation. Without it an empty result is a bare header row. Reference: `StackAccessEmpty` in `apps/lowcode/src/pages/security-service/schemas/access.json` (the access drawer).
+Always add it, on every list page and every `Table`, `List` or `Repeater` in a drawer, modal or tab, even when the design does not draw it. The three blocks follow the same rule and all read `data`; a `List` and a `Repeater` have no `columns`, their rows are the `children` template. Put the empty Stack right after the block in the same parent, give the empty Stack the empty condition as `visible` and the block its negation. Without it an empty result is a bare header row. Reference: `StackAccessEmpty` in `apps/shell/config/page-overrides/security-service/access.json` (the access drawer).
 
 The table and the empty Stack are mutually exclusive, driven by one derived export (`export const isEmpty = ...`, no parentheses in bindings):
 - the empty Stack is `visible: "{{ table.isEmpty }}"`, the Table is `visible: "{{ !table.isEmpty }}"` (the access page adds a readiness check, `access.isReady && ...`, so nothing flashes before the data is there);

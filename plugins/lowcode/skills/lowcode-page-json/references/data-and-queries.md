@@ -43,7 +43,7 @@ export function onEdit() {
 }
 ```
 
-Conventions from `legal-entities`: `constants` holds `GRAPHQL_URL` (navigation is relative, so there is no `basePath`: see "Navigation" below); one script per concern (table, filter, form, breadcrumbs, options); a data-shaping script turns the query response into the rows the blocks bind to (`getData()` returning `{ fcp_id, name, ... }[]`), so bindings stay one-liners.
+Conventions from `mdm/legal-entities`: `constants` holds `GRAPHQL_URL` (navigation is relative, so there is no `basePath`: see "Navigation" below); one script per concern (table, filter, form, breadcrumbs, options); a data-shaping script turns the query response into the rows the blocks bind to (`getData()` returning `{ fcp_id, name, ... }[]`), so bindings stay one-liners.
 
 **Every endpoint and service URL lives in the page's constants script, and queries read only from there.** One place to point a page at a mock or another environment:
 
@@ -69,9 +69,9 @@ Readable in bindings: `app.URL` (`.pathname`, `.query`, `.params`, `.base`), `ap
 
 ## Navigation
 
-**Navigate relative to the current URL, never through a hardcoded base path.** A page does not know where it is mounted: the dev app serves it at `/uk/low-code/<route>`, the shell at `/uk/workspaces/<workspace>/<page>`. A `basePath` built from either breaks in the other (it also forced a `lng` lookup, and `app.URL` has no `lng`). Relative paths resolve the same everywhere.
+**Navigate relative to the current URL, never through a hardcoded base path.** A page does not know where it is mounted: the shell serves the same JSON under every application (`/uk/app/<application>/<uiApplication>/<route>`), and the editor preview elsewhere. A `basePath` built for one breaks in the others (it also forced a `lng` lookup, and `app.URL` has no `lng`). Relative paths resolve the same everywhere.
 
-`app.navigate(to)` resolves a path without a leading `/` against the **URL**, like folders (React Router `relative: 'path'`, set in `use-viewer-host.ts`), not against the route tree. The route tree differs between hosts (the shell nests routes from Hasura slugs, the dev router lists them flat), so route-relative links would change meaning per host.
+`app.navigate(to)` resolves a path without a leading `/` against the **URL**, like folders (React Router `relative: 'path'`, set in `use-viewer-host.ts`), not against the route tree. The route tree differs between hosts (the shell nests routes from Hasura slugs, page overrides add theirs flat), so route-relative links would change meaning per host.
 
 | Page URL | Goes to | Write |
 |---|---|---|
@@ -85,11 +85,11 @@ Count the segments of the page's own URL: each `..` removes one. A form used for
 
 The older pages mirrored in `examples/` (nomenclatures, dictionaries, taxonomies) still build links from `constants.basePath`; use the relative form in new pages and do not copy the `basePath` constant.
 
-Keep absolute paths (`/uk/...`) only for a target outside the page's own area; other hosts mount it elsewhere. Relative links need no change to `router.tsx` beyond registering each route, and the shell builds the same URLs from the Hasura view slugs, so create the views with slugs that match the links (`:id/edit`, not `edit/:id`).
+Keep absolute paths (`/uk/...`) only for a target outside the page's own area; other hosts mount it elsewhere. Relative links need nothing beyond a route per view (an `overrides.json` entry locally), and the shell builds the same URLs from the Hasura view slugs, so create the views with slugs that match the links (`:id/edit`, not `edit/:id`).
 
 ## Binding a list or table to a query
 
-Server-side list (from `legal-entities/schemas/list.json`): the query takes `offset`, `limit`, `order_by`, `where` built in its `variables` binding from `Table1` page/size state, the search `Input1.value` and filter widgets, plus a `<root>_aggregate` field for the total. The Table binds `data` to `{{ getX.data.<alias> }}`, `totalCount` to `{{ getX.data.total.aggregate.count }}`, `serverSidePagination: true`, and `onPageChange` to `{{ getX.run() }}`. Re-run the query after changing filters and reset with `Table1.setPage(1)`.
+Server-side list (from `page-overrides/mdm/legal-entities/list.json`): the query takes `offset`, `limit`, `order_by`, `where` built in its `variables` binding from `Table1` page/size state, the search `Input1.value` and filter widgets, plus a `<root>_aggregate` field for the total. The Table binds `data` to `{{ getX.data.<alias> }}`, `totalCount` to `{{ getX.data.total.aggregate.count }}`, `serverSidePagination: true`, and `onPageChange` to `{{ getX.run() }}`. Re-run the query after changing filters and reset with `Table1.setPage(1)`.
 
 - **Every variable sent must be declared in the operation, and used.** Adding `offset` to `variables` without `$offset: Int` in the query header and `offset: $offset` on the root field fails with `unexpected variables in variableValues: offset`.
 - **Never fetch a whole people-sized table into a picker.** Lists of employees, principals and similar must page and search on the server. A `limit: 100` with no offset silently hides everyone after the first hundred.
@@ -132,7 +132,7 @@ if (!result?.data?.insert_securityservice_person_roles_v0?.affected_rows) {
 - When several mutations run in one operation, check each one only when it had work to do: `if ((toDelete.length && !deleted) || (toAdd.length && !added))`. A delete of optional child rows that may legitimately match nothing is not checked; the parent's result is.
 - Hasura actions (`securityservice_deleteRole`, activate) return a custom shape. Ask what a failure looks like instead of guessing a check.
 
-Forms: `examples/nomenclatures-form` serves create and edit from one page. `constants.id` holds `app.URL.params.id`, the page `init` calls `form.load()` which loads the record when there is an id, lookup queries run on page load, and `form` computes the submit-disabled state from each field's `valid` and `dirty` and performs the mutations. `legal-entities` splits the same thing into `create.json` and `edit.json`. Do not reinvent either.
+Forms: `examples/nomenclatures-form` serves create and edit from one page. `constants.id` holds `app.URL.params.id`, the page `init` calls `form.load()` which loads the record when there is an id, lookup queries run on page load, and `form` computes the submit-disabled state from each field's `valid` and `dirty` and performs the mutations. `mdm/legal-entities/form.json` does the same. Do not reinvent it.
 
 Modals (`examples/dictionary-items`): one js file per modal owns an `item` state, `toggleModal(item)`, `close()`, `onSubmit()` and a `loading` state (never name a state `currentItem`: the engine reserves it); the modal's fields are reset after the close animation, and the list is re-fetched after a successful mutation.
 
@@ -146,7 +146,7 @@ When a submit runs several mutations one after another and the later ones need t
 4. **Navigate and show the success alert only after the last step.** On a failure show the error alert, stay on the page, keep the stored ids, and leave the Save button enabled so the user can retry.
 5. **Reset the stored ids when the form is closed or reopened** (a page remount does it; a modal needs an explicit reset in its `show()`).
 
-Reference: `onSubmit` in `apps/lowcode/src/pages/legal-entities/schemas/form.json` (`createdId`, address then contacts, `affiliationId`).
+Reference: `onSubmit` in `apps/shell/config/page-overrides/mdm/legal-entities/form.json` (`createdId`, address then contacts, `affiliationId`).
 
 ## Mock-first data
 
