@@ -10,3 +10,5 @@
 6. **Validate and render.** `node $T validate <file>` and, for a visible change, `node $T render <file> shot.png`. Problems that were already in the file are not yours to fix silently: report them.
 
 A page whose `.ts` builder source exists can be rebuilt over its committed JSON (ids are copied from it by `stable-ids`). A page that has no builder source is edited with the steps above.
+
+To bring a page to the spacing standard (the root container, 48px at the bottom of forms and lists), see `page-container.md`.

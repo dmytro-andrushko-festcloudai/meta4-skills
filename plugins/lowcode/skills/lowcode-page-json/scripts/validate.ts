@@ -10,6 +10,7 @@ type PageNode = { props: Record<string, unknown>; type: string };
 
 const data = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const problems: string[] = [];
+const warnings: string[] = [];
 const referenced = new Set<string>();
 let nodes = 0;
 let bindings = 0;
@@ -413,6 +414,18 @@ for (const q of root.queries ?? []) {
   for (const field of ['endpoint', 'headers', 'variables', 'url', 'body']) scan(q[field], `query ${q.name}.${field}`);
 }
 
+const OVERLAYS = new Set(['Modal', 'Drawer', 'ActionBar']);
+const pageBlocks = data.content.filter((n: PageNode) => !OVERLAYS.has(n.type));
+const rootBlock = pageBlocks[0] as PageNode | undefined;
+const rootPadding = String(rootBlock?.props.padding ?? rootBlock?.props.margin ?? '').trim();
+
+if (pageBlocks.length > 0 && (pageBlocks.length !== 1 || rootBlock?.type !== 'Stack' || !rootPadding || rootPadding === '0')) {
+  warnings.push(
+    `page: wrap the UI in one root Stack with padding '16px 32px 8px 24px' (phone '0px 16px 8px 16px'), modals and drawers stay outside it; use pageContainer() (references/page-container.md)`
+  );
+}
+
 console.log(`nodes: ${nodes}, bindings: ${bindings}, scripts: ${(root.scripts ?? []).length}, queries: ${(root.queries ?? []).length}`);
+if (warnings.length) console.log(`WARNINGS (${warnings.length}):\n${warnings.join('\n')}`);
 console.log(problems.length ? `PROBLEMS (${problems.length}):\n${problems.join('\n')}` : 'no problems');
 process.exitCode = problems.length ? 1 : 0;

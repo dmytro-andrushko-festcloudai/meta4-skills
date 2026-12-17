@@ -97,6 +97,29 @@ export const formModal = (parts: {
 export const tabContent = (children: Node[], padding = '8px 0 0') =>
   stack({ direction: 'column', gap: '16px', padding, widthMode: 'fill' }, children);
 
+export const PAGE_PADDING = '16px 32px 8px 24px';
+export const PAGE_PADDING_MOBILE = '0px 16px 8px 16px';
+export const PAGE_BOTTOM_SPACE = '48px';
+
+/** The root container every page wraps its UI in; modals, drawers and action bars stay outside it, as siblings. A 'form' page (form, list, preview, tabs) also gets 48px at the bottom and scrolls when it overflows; a 'table' page gets only the padding. */
+export const pageContainer = (children: Node[], kind: 'form' | 'table' = 'table', props: Props = {}) =>
+  stack(
+    {
+      name: 'StackPage',
+      direction: 'column',
+      gap: '0px',
+      horizontalAlign: 'stretch',
+      verticalAlign: 'start',
+      widthMode: 'fill',
+      heightMode: 'hug',
+      padding: PAGE_PADDING,
+      ...(kind === 'form' ? { margin: `0 0 ${PAGE_BOTTOM_SPACE}`, customCss: 'overflow-x: hidden;\noverflow-y: auto;' } : {}),
+      adaptive: { mobile: { padding: PAGE_PADDING_MOBILE, ...(kind === 'form' ? { margin: '0' } : {}) } },
+      ...props,
+    },
+    children
+  );
+
 export const hug: Props = { widthMode: 'hug' };
 
 export const fixed = (width: string, height?: string): Props => ({
